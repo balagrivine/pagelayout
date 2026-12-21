@@ -222,11 +222,77 @@ void test_page_remove_record(void) {
     }
 }
 
+void test_page_get_record(void) {
+#define KEY_SIZE 13
+#define VALUE_SIZE 17
+    typedef struct {
+        char *name;
+        uint8_t success;
+        uint8_t *key;
+        uint32_t key_size;
+        uint8_t *value;
+        uint32_t value_size;
+        int expected_ret;
+    } TestCase;
+
+    TestCase cases[] = {
+        {
+            .name = "successfully returns the page record when it exists in "
+                    "the page",
+            .success = 1,
+            .key = generate_random_key((uint32_t)KEY_SIZE),
+            .key_size = (uint32_t)KEY_SIZE,
+            .value = generate_random_key((uint32_t)VALUE_SIZE),
+            .value_size = (uint32_t)VALUE_SIZE,
+            .expected_ret = 0,
+        },
+    };
+
+    size_t num_cases = sizeof(cases) / sizeof(cases[0]);
+
+    page_t *page = NULL;
+    page_init(1, &page);
+    assert(page != NULL);
+    page_assert_invariants(page->data);
+
+    for (size_t i = 0; i < num_cases; i++) {
+        TestCase tc = cases[i];
+
+        assert(page_insert_record(page, tc.key, tc.value, tc.key_size,
+                                  tc.value_size) == 0);
+        page_assert_invariants(page->data);
+
+        uint16_t target_slot_id = 0;
+        assert(page_find_slot(page, tc.key, tc.key_size, &target_slot_id) == 0);
+
+        uint8_t *key;
+        uint8_t *value;
+        uint32_t key_size, value_size = 0;
+        int ret = page_get_record(page, target_slot_id, &key, &key_size, &value,
+                                  &value_size);
+        if (ret != tc.expected_ret) {
+            fprintf(stderr,
+                    "[FAIL %s\n] -- Expected %d as return code, got %d\n",
+                    tc.name, tc.expected_ret, ret);
+            exit(1);
+        };
+        assert(memcmp(key, tc.key, key_size) == 0);
+        assert(memcmp(value, tc.value, value_size) == 0);
+
+        page_assert_invariants(page->data);
+        assert(page_remove_record(page, target_slot_id) == 0);
+
+        assert(page_get_record(page, target_slot_id, &key, &key_size, &value,
+                               &value_size) == -1);
+    }
+}
+
 int main(void) {
     srand((unsigned int)time(NULL));
 
     test_page_init();
     test_page_insert_record();
     test_page_remove_record();
+    test_page_get_record();
     fprintf(stdout, "SUCCESS\n");
 }
