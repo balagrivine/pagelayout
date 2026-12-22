@@ -66,6 +66,8 @@ void test_page_init(void) {
             assert(page->page_id == tc.page_id);
             page_assert_invariants(page->data);
         }
+
+        page_destroy(&page);
     }
 }
 
@@ -219,7 +221,10 @@ void test_page_remove_record(void) {
                 exit(1);
             };
         }
+        free(tc.key);
+        free(tc.value);
     }
+    page_destroy(&page);
 }
 
 void test_page_get_record(void) {
@@ -284,7 +289,12 @@ void test_page_get_record(void) {
 
         assert(page_get_record(page, target_slot_id, &key, &key_size, &value,
                                &value_size) == -1);
+
+        free(tc.key);
+        free(tc.value);
     }
+
+    page_destroy(&page);
 }
 
 int main(void) {

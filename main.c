@@ -47,6 +47,7 @@ int page_init(uint64_t page_id, page_t **alloc_page) {
     }
 
     new_page->page_id = page_id;
+    new_page->magic = (uint32_t)PAGE_MAGIC;
 
     page_header_t header = {
         .page_version = PAGE_VERSION,

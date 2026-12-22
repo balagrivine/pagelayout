@@ -14,11 +14,20 @@
 #define PAGE_VERSION 1
 #endif
 
+#define PAGE_MAGIC 0x50414745 // "PAGE"
+
+/* Page header flags */
 #define IS_DIRTY 0x01
+#define IS_LEAF 0x02
 
 #define PAGE_FULL -2
 #define RECORD_NOT_FOUND -4
 
+/*
+ * page_header_t
+ * holds information about the page that can be used for
+ * navigation, maintenance and optimizations
+ */
 typedef struct {
     uint16_t fragmented_bytes;
     uint16_t page_version;
@@ -26,6 +35,7 @@ typedef struct {
     uint16_t lower;
     uint16_t upper;
     uint16_t slot_count;
+    uint16_t flags;
 } page_header_t;
 
 typedef struct {
@@ -42,7 +52,7 @@ typedef struct cell_t {
 
 typedef struct page {
     uint64_t page_id;
-    uint8_t flags;
+    uint32_t magic;
     uint8_t data[PAGE_SIZE];
 } page_t;
 
