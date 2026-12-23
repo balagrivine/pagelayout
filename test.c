@@ -118,6 +118,7 @@ void test_page_insert_record(void) {
     size_t num_cases = sizeof(cases) / sizeof(cases[0]);
 
     page_t *page = NULL;
+    uint16_t slot_count = 0;
 
     for (size_t i = 0; i < num_cases; i++) {
         TestCase tc = cases[i];
@@ -132,6 +133,14 @@ void test_page_insert_record(void) {
                     "[FAIL %s\n] -- Expected %d as return code, got %d\n",
                     tc.name, tc.expected_rc, ret);
             exit(1);
+        }
+
+        if (tc.success) {
+            slot_count++;
+            page_header_t hdr;
+            memcpy(&hdr, page->data, sizeof(page_header_t));
+
+            assert(hdr.slot_count == slot_count);
         }
 
         page_assert_invariants(page->data);
