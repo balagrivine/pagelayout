@@ -53,6 +53,7 @@ typedef struct cell_t {
 typedef struct page {
     uint64_t page_id;
     uint32_t magic;
+    uint8_t is_dirty;
     uint8_t data[PAGE_SIZE];
 } page_t;
 
