@@ -9,9 +9,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-static inline void page_read_header(const uint8_t *page_data,
-                                    page_header_t *hdr) {
-    memcpy(hdr, page_data, sizeof(page_header_t));
+static inline void page_read_header(const uint8_t *base, page_header_t *hdr) {
+    memcpy(hdr, base, sizeof(page_header_t));
+}
+
+static inline void page_write_header(uint8_t *base, page_header_t *hdr) {
+    memcpy(base, hdr, sizeof(page_header_t));
 }
 
 static inline void page_read_cell_pointer(const uint8_t *base, uint16_t slot_id,
@@ -144,6 +147,8 @@ int page_insert_record(page_t *page, uint8_t *key, uint8_t *value,
 
     header.lower += sizeof(cell_pointer_t);
     header.slot_count++;
+
+    page_write_header(page->data, &header);
 
     return 0;
 }
