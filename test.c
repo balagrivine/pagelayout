@@ -60,8 +60,9 @@ void test_page_init(void) {
             page_header_t header;
             memcpy(&header, page->data, sizeof(page_header_t));
 
-            assert(header.lower == HEADER_SIZE); // Next offset should be right
-                                                 // past the sizeof the header
+            assert(header.lower ==
+                   sizeof(page_header_t)); // Next offset should be right
+                                           // past the sizeof the header
 
             assert(page->page_id == tc.page_id);
             page_assert_invariants(page->data);
