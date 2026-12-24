@@ -131,7 +131,8 @@ int page_insert_record(page_t *page, uint8_t *key, uint8_t *value,
     uint32_t data_size = key_size + value_size + sizeof(cell_t);
     uint32_t total_space_required = data_size + sizeof(cell_pointer_t);
 
-    if (header.upper - header.lower < total_space_required) {
+    if ((uint32_t)header.upper - (uint32_t)header.lower <
+        total_space_required) {
         return -2;
     }
 

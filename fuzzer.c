@@ -66,6 +66,7 @@ void fuzz_page_insertions(void) {
             last_ret = ret;
             break;
         }
+        page_assert_invariants(page->data);
     }
 
     page_header_t hdr;
@@ -78,8 +79,8 @@ void fuzz_page_insertions(void) {
            inserted, last_ret, free_space_remaining, (int)hdr.fragmented_bytes,
            (int)hdr.slot_count);
 
-    page_assert_invariants(page->data);
-
+    // Assert that every stored key is equal to what was written at the time of
+    // insertion
     for (size_t i = 0; i < inserted; i++) {
         uint8_t *expected_key = keys + (i * KEY_SIZE);
         uint8_t *expected_value = values + (i * VALUE_SIZE);
@@ -94,6 +95,24 @@ void fuzz_page_insertions(void) {
 
         assert(memcmp(stored_key, expected_key, KEY_SIZE) == 0);
         assert(memcmp(stored_value, expected_value, VALUE_SIZE) == 0);
+    }
+
+    size_t slots = (size_t)hdr.slot_count - 1;
+    for (size_t i = 0; i < (size_t)slots; i++) {
+        uint8_t *small_key, *small_value, *large_key, *large_value = NULL;
+        uint32_t small_ksize, small_vsize, large_ksize, large_vsize = 0;
+
+        assert(page_get_record(page, i, &small_key, &small_ksize, &small_value,
+                               &small_vsize) == 0);
+        assert(page_get_record(page, i + 1, &large_key, &large_ksize,
+                               &large_value, &large_vsize) == 0);
+        assert(small_ksize == KEY_SIZE && large_ksize == KEY_SIZE);
+        int cmp = memcmp(small_key, large_key, KEY_SIZE);
+        if (cmp >= 0) {
+            printf("Order violation at slot %zu: %.*s >= %.*s (cmp=%d)\n", i,
+                   KEY_SIZE, small_key, KEY_SIZE, large_key, cmp);
+            assert(cmp < 0);
+        }
     }
     free(keys);
     free(values);
