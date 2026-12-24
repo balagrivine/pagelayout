@@ -21,6 +21,7 @@
 #define IS_LEAF 0x02
 
 #define PAGE_FULL -2
+#define RECORD_EXISTS -3
 #define RECORD_NOT_FOUND -4
 
 /*
@@ -39,7 +40,6 @@ typedef struct {
 } page_header_t;
 
 typedef struct {
-    uint16_t id;
     uint16_t offset;
     uint16_t length;
 } cell_pointer_t;
@@ -47,7 +47,7 @@ typedef struct {
 typedef struct cell_t {
     uint32_t key_size;
     uint32_t value_size;
-    uint8_t data[];
+    uint8_t *data;
 } cell_t;
 
 typedef struct page {
