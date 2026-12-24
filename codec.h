@@ -30,8 +30,6 @@ static inline uint16_t decode_uint16_be(uint8_t *buf) {
 
 static inline void encode_be_cell_pointer(const cell_pointer_t *src,
                                           uint8_t *buf) {
-    encode_uint16_be(buf, src->id);
-    buf += 2;
     encode_uint16_be(buf, src->length);
     buf += 2;
     encode_uint16_be(buf, src->offset);
@@ -41,8 +39,6 @@ static inline void encode_be_cell_pointer(const cell_pointer_t *src,
 static inline void decode_be_cell_offset(cell_pointer_t *dst, uint8_t *buf) {
     if (!dst)
         return;
-    dst->id = decode_uint16_be(buf);
-    buf += 2;
     dst->length = decode_uint16_be(buf);
     buf += 2;
     dst->offset = decode_uint16_be(buf);

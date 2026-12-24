@@ -4,6 +4,7 @@
 // • Reference records in the page without regard to their exact locations.
 #include "types.h"
 #include <assert.h>
+#include <inttypes.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,9 +34,13 @@ static inline void page_write_cell_pointer(uint8_t *base, uint16_t slot_id,
     memcpy(slot_array + cell_offset, ptr, sizeof(cell_pointer_t));
 }
 
-static inline void page_read_cell(cell_t *cell, const uint8_t *base,
+static inline void page_read_cell(cell_t *cell, uint8_t *base,
                                   uint16_t offset) {
-    memcpy(cell, base + offset, sizeof(cell_t));
+    uint8_t *cell_addr = base + offset;
+    memcpy(&cell->key_size, cell_addr, sizeof(cell->key_size));
+    memcpy(&cell->value_size, cell_addr + sizeof(cell->key_size),
+           sizeof(cell->value_size));
+    cell->data = cell_addr + offsetof(cell_t, data);
 }
 
 static inline void page_write_cell(uint8_t *base, uint32_t key_size,
@@ -124,26 +129,44 @@ int page_insert_record(page_t *page, uint8_t *key, uint8_t *value,
     uint8_t *base = (uint8_t *)page->data;
 
     uint32_t data_size = key_size + value_size + sizeof(cell_t);
-    uint32_t total_space_required =
-        data_size + sizeof(cell_pointer_t) + sizeof(cell_t);
+    uint32_t total_space_required = data_size + sizeof(cell_pointer_t);
 
     if (header.upper - header.lower < total_space_required) {
         return -2;
     }
 
+    uint16_t insertion_slot = 0;
+    int ret = page_find_slot(page, key, key_size, &insertion_slot);
+    if (ret == -1) {
+        return -1;
+    } else if (ret == 0) {
+        return RECORD_EXISTS;
+    }
+
+    if (insertion_slot > header.slot_count) {
+        return -1;
+    }
+
     header.upper -= data_size;
     uint8_t *cell_address = base + header.upper;
-    uint16_t slot_id = header.slot_count;
 
     page_write_cell(cell_address, key_size, value_size, key, value);
 
+    uint8_t *slots = base + sizeof(page_header_t);
+    size_t slot_stride = sizeof(cell_pointer_t);
+
+    if (insertion_slot < header.slot_count) {
+        memmove(slots + (insertion_slot + 1) * slot_stride,
+                slots + (insertion_slot * slot_stride),
+                (header.slot_count - insertion_slot) * slot_stride);
+    }
+
     cell_pointer_t cell_ptr = {
-        .id = header.slot_count,
         .offset = header.upper,
         .length = key_size + value_size,
     };
 
-    page_write_cell_pointer(page->data, slot_id, &cell_ptr);
+    page_write_cell_pointer(page->data, insertion_slot, &cell_ptr);
 
     header.lower += sizeof(cell_pointer_t);
     header.slot_count++;
@@ -167,7 +190,7 @@ int page_remove_record(page_t *page, uint16_t slot_id) {
     cell_pointer_t slot;
     page_read_cell_pointer(page->data, slot_id, &slot);
 
-    if (slot.id != slot_id || slot.offset == 0 || slot.length == 0) {
+    if (slot.offset == 0 || slot.length == 0) {
         return -1;
     }
 
@@ -197,15 +220,17 @@ int page_get_record(page_t *page, uint16_t slot_id, uint8_t **key,
     page_header_t hdr;
     page_read_header(page->data, &hdr);
 
-    if (slot_id > hdr.slot_count)
+    if (slot_id > hdr.slot_count) {
         return -1;
+    }
 
     cell_pointer_t cell_ptr;
     page_read_cell_pointer(page->data, slot_id, &cell_ptr);
 
     // The referenced data record was already deleted
-    if (cell_ptr.id != slot_id || cell_ptr.offset == 0 || cell_ptr.length == 0)
+    if (cell_ptr.offset == 0 || cell_ptr.length == 0) {
         return -1;
+    }
 
     // Bounds guard against corrupted page offsets before computing payload
     // pointers
@@ -233,14 +258,14 @@ int page_get_record(page_t *page, uint16_t slot_id, uint8_t **key,
 
 int page_find_slot(page_t *page, uint8_t *key, uint32_t key_size,
                    uint16_t *out_slot_id) {
-    if (!page || !key || key_size == 0)
+    if (!page || !key || key_size == 0 || !out_slot_id)
         return -1;
 
     page_header_t hdr;
     page_read_header(page->data, &hdr);
 
     int low = 0;
-    int high = (int32_t)hdr.slot_count;
+    int high = (int32_t)hdr.slot_count - 1;
 
     while (low <= high) {
         int mid = low + (high - low) / 2;
@@ -248,13 +273,10 @@ int page_find_slot(page_t *page, uint8_t *key, uint32_t key_size,
         cell_pointer_t cell_ptr;
         page_read_cell_pointer(page->data, mid, &cell_ptr);
 
-        uint8_t *cell_addr = page->data + cell_ptr.offset;
         cell_t cell;
+        page_read_cell(&cell, page->data, cell_ptr.offset);
 
-        memcpy(&cell, cell_addr, sizeof(cell));
-        uint8_t *cell_key = cell_addr + offsetof(cell_t, data);
-
-        int cmp = page_compare_keys(key, key_size, cell_key, cell.key_size);
+        int cmp = page_compare_keys(key, key_size, cell.data, cell.key_size);
         if (cmp == 0) {
             *out_slot_id = (uint16_t)mid;
             return 0;
@@ -266,7 +288,7 @@ int page_find_slot(page_t *page, uint8_t *key, uint32_t key_size,
             low = mid + 1;
     }
 
-    *out_slot_id = low;
+    *out_slot_id = (uint16_t)low;
     return RECORD_NOT_FOUND;
 }
 
