@@ -221,7 +221,12 @@ void test_page_remove_record(void) {
             assert(page_remove_record(page, target_slot_id) == -1);
 
             assert(page_find_slot(page, tc.key, tc.key_size, &target_slot_id) ==
-                   RECORD_NOT_FOUND);
+                   0);
+            cell_pointer_t target_slot;
+            size_t offset = sizeof(page_header_t) +
+                            ((size_t)target_slot_id * sizeof(cell_pointer_t));
+            memcpy(&target_slot, page->data + offset, sizeof(cell_pointer_t));
+            assert(target_slot.is_deleted);
         } else {
             int ret = page_remove_record(page, tc.slot_id);
             if (ret != tc.expected_ret) {
