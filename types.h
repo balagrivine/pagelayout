@@ -42,6 +42,7 @@ typedef struct {
 typedef struct {
     uint16_t offset;
     uint16_t length;
+    uint8_t is_deleted;
 } cell_pointer_t;
 
 typedef struct cell_t {
@@ -128,5 +129,13 @@ int page_find_slot(page_t *page, uint8_t *key, uint32_t key_size, uint16_t *slot
  * @returns 0 on success, -1 on failure
  */
 int page_update_record(page_t *page, uint16_t slot_id, uint8_t *value, uint32_t value_size);
+
+/*
+ * page_compact
+ * performc compaction on  page, freeing all deleted records still occupying space
+ * @param page the page to perform compaction against
+ * @returns 0 on success, -1 on failure
+ */
+int page_compact(page_t *page);
 
 #endif /* __TYPES_H__ */

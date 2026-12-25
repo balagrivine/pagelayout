@@ -130,10 +130,19 @@ int page_insert_record(page_t *page, uint8_t *key, uint8_t *value,
 
     uint32_t data_size = key_size + value_size + sizeof(cell_t);
     uint32_t total_space_required = data_size + sizeof(cell_pointer_t);
+    uint32_t total_free_space =
+        ((uint32_t)header.upper - (uint32_t)header.lower) +
+        (uint32_t)header.fragmented_bytes;
+    uint32_t contiguous_free_space = header.upper - header.lower;
 
-    if ((uint32_t)header.upper - (uint32_t)header.lower <
-        total_space_required) {
+    if (total_free_space < total_space_required) {
         return -2;
+    }
+
+    if (contiguous_free_space < total_space_required) {
+        if (page_compact(page) != 0) {
+            return -1;
+        }
     }
 
     uint16_t insertion_slot = 0;
@@ -191,7 +200,7 @@ int page_remove_record(page_t *page, uint16_t slot_id) {
     cell_pointer_t slot;
     page_read_cell_pointer(page->data, slot_id, &slot);
 
-    if (slot.offset == 0 || slot.length == 0) {
+    if (slot.is_deleted) {
         return -1;
     }
 
@@ -203,8 +212,7 @@ int page_remove_record(page_t *page, uint16_t slot_id) {
         hdr.fragmented_bytes += freed_bytes;
     }
 
-    slot.offset = 0;
-    slot.length = 0;
+    slot.is_deleted |= 1;
     page_write_cell_pointer(page->data, slot_id, &slot);
 
     page->is_dirty |= IS_DIRTY;
@@ -228,8 +236,7 @@ int page_get_record(page_t *page, uint16_t slot_id, uint8_t **key,
     cell_pointer_t cell_ptr;
     page_read_cell_pointer(page->data, slot_id, &cell_ptr);
 
-    // The referenced data record was already deleted
-    if (cell_ptr.offset == 0 || cell_ptr.length == 0) {
+    if (cell_ptr.is_deleted) {
         return -1;
     }
 
@@ -320,6 +327,55 @@ int page_update_record(page_t *page, uint16_t slot_id, uint8_t *value,
     memcpy(cell_addr + offsetof(cell_t, value_size), &value_size,
            sizeof(uint32_t));
     memcpy(cell_addr + offsetof(cell_t, data) + key_size, value, value_size);
+
+    return 0;
+}
+
+int page_compact(page_t *page) {
+    if (!page) {
+        return -1;
+    }
+
+    page_header_t hdr;
+    page_read_header(page->data, &hdr);
+
+    if (hdr.fragmented_bytes == 0) {
+        return 0;
+    }
+
+    uint8_t scratch[PAGE_SIZE];
+    memset(scratch, 0, PAGE_SIZE);
+
+    uint16_t upper = PAGE_SIZE;
+    uint16_t live_count = 0;
+
+    for (uint16_t i = 0; i < hdr.slot_count; i++) {
+        cell_pointer_t ptr;
+        page_read_cell_pointer(page->data, i, &ptr);
+
+        if (ptr.is_deleted) {
+            continue;
+        }
+
+        cell_t cell;
+        page_read_cell(&cell, page->data, ptr.offset);
+
+        size_t data_size = (size_t)ptr.length + sizeof(cell_t);
+        upper -= data_size;
+        memcpy(scratch + upper, page->data + ptr.offset, data_size);
+
+        ptr.offset = upper;
+        page_write_cell_pointer(scratch, live_count, &ptr);
+        live_count++;
+    }
+
+    hdr.slot_count = live_count;
+    hdr.lower = sizeof(page_header_t) + (live_count * sizeof(cell_pointer_t));
+    hdr.upper = upper;
+    hdr.fragmented_bytes = 0;
+    page_write_header(scratch, &hdr);
+
+    memcpy(page->data, scratch, PAGE_SIZE);
 
     return 0;
 }
